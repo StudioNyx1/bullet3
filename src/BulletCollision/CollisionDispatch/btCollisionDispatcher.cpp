@@ -123,7 +123,8 @@ void btCollisionDispatcher::releaseManifold(btPersistentManifold* manifold)
 	btAssert(findIndex < m_manifoldsPtr.size());
 	m_manifoldsPtr.swap(findIndex, m_manifoldsPtr.size() - 1);
 	m_manifoldsPtr[findIndex]->m_index1a = findIndex;
-	m_manifoldsPtr[findIndex]->m_hasCollided = false;
+	// Note: after the swap, m_manifoldsPtr[findIndex] is another (alive) manifold: its m_hasCollided
+	// must not be reset here. The released manifold is freed below, its flag does not matter.
 	m_manifoldsPtr.pop_back();
 
 	manifold->freeContactPoint();

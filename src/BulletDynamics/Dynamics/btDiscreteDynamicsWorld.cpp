@@ -447,6 +447,10 @@ int btDiscreteDynamicsWorld::stepSimulation(btScalar timeStep, int maxSubSteps, 
 		for (int i = 0; i < m_dispatcher1->getNumManifolds(); i++)
 		{
 			btPersistentManifold* manifold = m_dispatcher1->getManifoldByIndexInternal(i);
+			// The manifold flag is per frame too: set again by refreshContactPoints if a point is
+			// still in contact. Otherwise it stays true until the manifold is released, i.e. until
+			// the AABBs stop overlapping (the whole mesh AABB for a triangle mesh).
+			manifold->m_hasCollided = false;
 			for (int j = 0; j < manifold->getNumContacts(); j++)
 			{
 				manifold->getContactPoint(j).m_hasCollided = false;
@@ -530,6 +534,10 @@ int btDiscreteDynamicsWorld::stepSimulationOneCable(btScalar timeStep, int maxSu
 		for (int i = 0; i < m_dispatcher1->getNumManifolds(); i++)
 		{
 			btPersistentManifold* manifold = m_dispatcher1->getManifoldByIndexInternal(i);
+			// The manifold flag is per frame too: set again by refreshContactPoints if a point is
+			// still in contact. Otherwise it stays true until the manifold is released, i.e. until
+			// the AABBs stop overlapping (the whole mesh AABB for a triangle mesh).
+			manifold->m_hasCollided = false;
 			for (int j = 0; j < manifold->getNumContacts(); j++)
 			{
 				manifold->getContactPoint(j).m_hasCollided = false;
