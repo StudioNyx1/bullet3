@@ -182,6 +182,9 @@ void btManifoldResult::addContactPoint(const btVector3& normalOnBInWorld, const 
 		insertIndex = m_manifoldPtr->addManifoldPoint(newPt);
 	}
 
+	// The narrowphase really found this contact during this frame (see cacheCollidedManifolds)
+	m_manifoldPtr->markDetected(depth);
+
 	//User can override friction and/or restitution
 	if (gContactAddedCallback &&
 		//and if either of the two bodies requires custom material

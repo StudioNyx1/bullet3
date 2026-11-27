@@ -90,7 +90,29 @@ public:
 	int m_index1a;
 
 	bool m_hasCollided;
-	
+
+	// True when the narrowphase found (added or updated) at least one contact point in this manifold
+	// during the current frame. Reset at the start of each frame. A manifold that only holds old points
+	// (e.g. a body pushed along the contact normal through the other one: refreshContactPoints never
+	// removes a penetrating point) is not a real contact anymore.
+	bool m_detectedThisFrame;
+	// Smallest depth found by the narrowphase during the current frame (only meaningful if m_detectedThisFrame).
+	// Old points kept in the manifold are not taken into account.
+	btScalar m_detectedMinDepth;
+
+	SIMD_FORCE_INLINE void resetFrameDetection()
+	{
+		m_detectedThisFrame = false;
+		m_detectedMinDepth = BT_LARGE_FLOAT;
+	}
+
+	SIMD_FORCE_INLINE void markDetected(btScalar depth)
+	{
+		m_detectedThisFrame = true;
+		if (depth < m_detectedMinDepth)
+			m_detectedMinDepth = depth;
+	}
+
 	btPersistentManifold();
 	void freeContactPoint();
 
@@ -103,7 +125,10 @@ public:
 		  m_contactProcessingThreshold(contactProcessingThreshold),
 		  m_companionIdA(0),
 		  m_companionIdB(0),
-		  m_index1a(0)
+		  m_index1a(0),
+		  m_hasCollided(false),
+		  m_detectedThisFrame(false),
+		  m_detectedMinDepth(BT_LARGE_FLOAT)
 	{
 		m_cacheSize = cacheSize;
 		m_pointCache = new btManifoldPoint[cacheSize];

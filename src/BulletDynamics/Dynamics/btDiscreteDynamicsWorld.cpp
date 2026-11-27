@@ -451,6 +451,7 @@ int btDiscreteDynamicsWorld::stepSimulation(btScalar timeStep, int maxSubSteps, 
 			// still in contact. Otherwise it stays true until the manifold is released, i.e. until
 			// the AABBs stop overlapping (the whole mesh AABB for a triangle mesh).
 			manifold->m_hasCollided = false;
+			manifold->resetFrameDetection();
 			for (int j = 0; j < manifold->getNumContacts(); j++)
 			{
 				manifold->getContactPoint(j).m_hasCollided = false;
@@ -538,6 +539,7 @@ int btDiscreteDynamicsWorld::stepSimulationOneCable(btScalar timeStep, int maxSu
 			// still in contact. Otherwise it stays true until the manifold is released, i.e. until
 			// the AABBs stop overlapping (the whole mesh AABB for a triangle mesh).
 			manifold->m_hasCollided = false;
+			manifold->resetFrameDetection();
 			for (int j = 0; j < manifold->getNumContacts(); j++)
 			{
 				manifold->getContactPoint(j).m_hasCollided = false;
@@ -640,6 +642,12 @@ void btDiscreteDynamicsWorld::internalSingleStepSimulation(btScalar timeStep)
 
 void btDiscreteDynamicsWorld::collisionWorldStep() {
 
+	// New frame for the narrowphase detection flag (see cacheCollidedManifolds)
+	for (int i = 0; i < m_dispatcher1->getNumManifolds(); i++)
+	{
+		m_dispatcher1->getManifoldByIndexInternal(i)->resetFrameDetection();
+	}
+
 	// Clear all cached manifolds, only the last step manifolds are important
 	m_dispatcher1->ClearManifoldsCache();
 	m_dispatcher1->ClearParticlesManifolds();
@@ -663,6 +671,13 @@ void btDiscreteDynamicsWorld::cacheCollidedManifolds()
 	const btScalar maxTouchingDistance = btScalar(0);
 	const btScalar minImpulse = btScalar(1e-6);
 
+	// The persistent manifold never removes a penetrating point (refreshContactPoints only removes points
+	// that separate or slide), so a body pushed along the contact normal through the other one keeps old
+	// points forever. Only what the narrowphase really found during this frame is trusted
+	// (m_detectedThisFrame / m_detectedMinDepth, set in btManifoldResult::addContactPoint).
+	// Exception: when both bodies are inactive (sleeping / static), the narrowphase is not run for the pair
+	// (btCollisionDispatcher::needsCollision), so the stored points are still the reference.
+
 	// Touching pairs, stored as consecutive (body0, body1)
 	btAlignedObjectArray<const btCollisionObject*> touchingPairs;
 	for (int i = 0; i < m_dispatcher1->getNumManifolds(); i++)
@@ -671,15 +686,22 @@ void btDiscreteDynamicsWorld::cacheCollidedManifolds()
 		if (!manifold->m_hasCollided)
 			continue;
 
-		for (int j = 0; j < manifold->getNumContacts(); j++)
+		const bool pairProcessed = manifold->getBody0()->isActive() || manifold->getBody1()->isActive();
+		if (pairProcessed && !manifold->m_detectedThisFrame)
+			continue;  // nothing found by the narrowphase this frame: only old points, not touching anymore
+
+		bool isTouching = pairProcessed && manifold->m_detectedMinDepth <= maxTouchingDistance;
+		for (int j = 0; j < manifold->getNumContacts() && !isTouching; j++)
 		{
 			const btManifoldPoint& point = manifold->getContactPoint(j);
-			if (point.getDistance() <= maxTouchingDistance || btFabs(point.m_frameImpulse) > minImpulse)
-			{
-				touchingPairs.push_back(manifold->getBody0());
-				touchingPairs.push_back(manifold->getBody1());
-				break;
-			}
+			isTouching = btFabs(point.m_frameImpulse) > minImpulse
+				|| (!pairProcessed && point.getDistance() <= maxTouchingDistance);
+		}
+
+		if (isTouching)
+		{
+			touchingPairs.push_back(manifold->getBody0());
+			touchingPairs.push_back(manifold->getBody1());
 		}
 	}
 
